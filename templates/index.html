@@ -1,0 +1,201 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8"/>
+  <title>Weather MOS Dashboard</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <link rel="stylesheet" href="/static/styles.css"/>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+  <div class="container">
+    <h1>Weather MOS Dashboard</h1>
+
+    <form id="query">
+      <label>Country
+        <select id="country">
+          <option value="GB">United Kingdom</option>
+          <option value="IN">India</option>
+          <option value="US">United States</option>
+          <option value="EU">EU/Other</option>
+        </select>
+      </label>
+      <label>Postcode / PIN
+        <input type="text" id="code">
+      </label>
+      <button type="button" id="useLoc">Use my location</button>
+
+      <label>Lat <input type="number" step="0.0001" id="lat" value="{{ default_lat }}"></label>
+      <label>Lon <input type="number" step="0.0001" id="lon" value="{{ default_lon }}"></label>
+      <label>Hours <input type="number" min="1" max="168" id="hours" value="{{ default_hours }}"></label>
+
+      <button type="submit">Fetch</button>
+      <button type="button" id="downloadCsv">Download CSV</button>
+    </form>
+
+    <p id="label" style="opacity:.8;margin:6px 2px 12px;"></p>
+
+    <canvas id="chart" height="120"></canvas>
+
+    <table id="tbl">
+      <thead>
+        <tr><th>Time (UTC)</th><th>Forecast °C</th><th>Corrected °C</th></tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </div>
+
+  <script>
+    const form = document.getElementById('query');
+    const countryEl = document.getElementById('country');
+    const codeEl = document.getElementById('code');
+    const useLocBtn = document.getElementById('useLoc');
+
+    const latEl = document.getElementById('lat');
+    const lonEl = document.getElementById('lon');
+    const hoursEl = document.getElementById('hours');
+    const labelEl = document.getElementById('label');
+
+    const tbody = document.querySelector('#tbl tbody');
+    const ctx = document.getElementById('chart').getContext('2d');
+    let chart;
+
+    async function fetchData(lat, lon, hours) {
+      const res = await fetch(`/latest?lat=${lat}&lon=${lon}&hours=${hours}`);
+      if (!res.ok) throw new Error('Failed to fetch /latest');
+      return await res.json();
+    }
+
+    async function resolveCode(country, code) {
+      const res = await fetch('/resolve', {
+        method: 'POST',
+        headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({country, code})
+      });
+      if (!res.ok) {
+        const msg = await res.text();
+        throw new Error(msg || 'Resolve failed');
+      }
+      return await res.json(); // {lat,lon,label, ...}
+    }
+
+    async function nearestStation(lat, lon) {
+      // show nearest station (replace any "Loading..." text)
+        const st = await fetch(`/nearest_station?lat=${lat}&lon=${lon}`).then(r => r.json());
+        labelEl.textContent = '';  // ensure we don't keep "Loading..."
+        if (st && st.name) {
+            const dist = st.distance_km != null ? ` (${st.distance_km} km)` : '';
+            labelEl.textContent = `Nearest station: ${st.name}${dist}`;
+        }
+    }
+
+
+    function renderTable(items) {
+      tbody.innerHTML = '';
+      for (const it of items) {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `<td>${it.time}</td>
+                        <td>${it.temperature_2m_forecast.toFixed(1)}</td>
+                        <td>${it.temperature_2m_corrected.toFixed(1)}</td>`;
+        tbody.appendChild(tr);
+      }
+    }
+
+    function renderChart(items) {
+      const labels = items.map(i => i.time.replace('T',' ').replace('Z',''));
+      const forecast = items.map(i => i.temperature_2m_forecast);
+      const corrected = items.map(i => i.temperature_2m_corrected);
+      if (chart) chart.destroy();
+      chart = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels,
+          datasets: [
+            { label:'Forecast °C', data: forecast },
+            { label:'Corrected °C', data: corrected }
+          ]
+        },
+        options: {
+          responsive: true,
+          interaction: { mode:'index', intersect:false },
+          scales: { x: { ticks: { maxRotation: 0, autoSkip: true } } }
+        }
+      });
+    }
+
+    // Use my location (browser geolocation)
+    useLocBtn.addEventListener('click', () => {
+  if (!navigator.geolocation) { alert('Geolocation not supported'); return; }
+  navigator.geolocation.getCurrentPosition(
+    pos => {
+      const { latitude, longitude, accuracy } = pos.coords;
+      latEl.value = latitude.toFixed(4);
+      lonEl.value = longitude.toFixed(4);
+      labelEl.textContent = `Using device location (${latEl.value}, ${lonEl.value}) • ±${Math.round(accuracy)} m`;
+      // auto-run the query with the new coords
+      form.requestSubmit();
+    },
+    err => alert('Location error: ' + err.message),
+    { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
+  );
+});
+
+
+    // CSV download of the current table
+    document.getElementById('downloadCsv').addEventListener('click', () => {
+      const rows = [...document.querySelectorAll('#tbl tbody tr')].map(tr =>
+        [...tr.children].map(td => td.textContent));
+      const header = ['time','temperature_2m_forecast','temperature_2m_corrected'];
+      const csv = [header, ...rows].map(r => r.join(',')).join('\n');
+      const blob = new Blob([csv], {type:'text/csv'});
+      const a = Object.assign(document.createElement('a'), {href: URL.createObjectURL(blob), download: 'forecast.csv'});
+      a.click(); URL.revokeObjectURL(a.href);
+    });
+
+    // Main submit: prefer postcode/PIN if provided; else use current lat/lon
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      labelEl.textContent = 'Loading…';
+
+      let lat = parseFloat(latEl.value);
+      let lon = parseFloat(lonEl.value);
+      const hours = parseInt(hoursEl.value, 10);
+
+      const code = codeEl.value.trim();
+      if (code.length > 0) {
+        try {
+          const res = await resolveCode(countryEl.value, code);
+          lat = res.lat; lon = res.lon;
+          latEl.value = lat.toFixed(4);
+          lonEl.value = lon.toFixed(4);
+          labelEl.textContent = res.label ? `Resolved: ${res.label}` : `Resolved: ${res.country} ${res.code_normalized}`;
+        } catch (err) {
+          alert(err.message || 'Could not resolve the code');
+          labelEl.textContent = '';
+          return;
+        }
+      }
+
+      try {
+        const js = await fetchData(lat, lon, hours);
+        renderTable(js.items);
+        renderChart(js.items);
+
+        // Try to show nearest station label
+        const st = await nearestStation(lat, lon);
+        if (st && st.name) {
+          const dist = st.distance_km != null ? ` (${st.distance_km} km)` : '';
+          labelEl.textContent += labelEl.textContent ? ` • Nearest station: ${st.name}${dist}` : `Nearest station: ${st.name}${dist}`;
+        }
+      } catch (err) {
+        alert(err.message || 'Fetch failed');
+      } finally {
+        if (!labelEl.textContent) labelEl.textContent = '';
+      }
+    });
+
+    // Auto-load once on page open with defaults
+    window.addEventListener('load', () => form.requestSubmit());
+  </script>
+</body>
+</html>

@@ -1,0 +1,11 @@
+fastapi
+uvicorn
+pydantic
+httpx
+pandas
+pyarrow
+numpy
+scikit-learn
+xgboost
+meteostat
+python-dateutil

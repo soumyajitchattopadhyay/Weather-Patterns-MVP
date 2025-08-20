@@ -1,0 +1,130 @@
+:root {
+  --bg: #0b1220;
+  --card: #101a2f;
+  --text: #e6eefc;
+  --muted: #9fb1d6;
+  --border: #223152;
+  --accent: #3b82f6;   /* blue */
+  --accent2: #ef476f;  /* pink */
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, "Segoe UI", Roboto, Arial, sans-serif;
+}
+
+/* Card container */
+.container {
+  max-width: 980px;
+  margin: 24px auto;
+  padding: 16px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  box-shadow: 0 10px 30px rgba(0,0,0,0.25);
+}
+
+h1 {
+  margin: 0 0 16px;
+  font-size: 1.8rem;
+  text-align: center;
+}
+
+/* --- Form layout --- */
+form {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 10px;
+  align-items: end;
+  margin-bottom: 12px;
+}
+form label { display: grid; gap: 6px; font-size: 0.9rem; color: var(--muted); }
+
+/* Grid spans */
+#country     { grid-column: span 3; }
+#code        { grid-column: span 4; }
+#useLoc      { grid-column: span 2; }
+#lat         { grid-column: span 1; }
+#lon         { grid-column: span 1; }
+#hours       { grid-column: span 1; }
+#fetchBtn    { grid-column: span 1; }
+#downloadCsv { grid-column: span 2; justify-self: end; }
+
+/* Inputs & selects */
+input, select {
+  padding: 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: #0f1b33;
+  color: var(--text);
+  outline: none;
+}
+input:focus, select:focus { border-color: var(--accent); }
+
+/* Buttons */
+button {
+  padding: 10px 14px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--accent);
+  color: #fff;
+  cursor: pointer;
+  white-space: nowrap;         /* keep text on one line */
+  min-height: 42px;            /* avoid squish */
+  display: inline-flex;        /* NEW */
+  align-items: center;         /* NEW */
+  justify-content: center;
+}
+#useLoc      { background: #22c55e; min-width: 150px; }  /* NEW fixed min width */
+#downloadCsv { background: #64748b; }
+button:hover { filter: brightness(1.05); }
+
+/* Status/badge line */
+#label {
+  color: var(--muted);
+  margin: 4px 2px 12px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #0e1730;
+}
+
+/* Chart canvas */
+canvas {
+  width: 100%;
+  background: #0f1b33;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 8px;
+}
+
+/* Table */
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+thead th {
+  background: #0f1b33;
+  color: var(--muted);
+  text-align: left;
+  padding: 10px;
+  border-bottom: 1px solid var(--border);
+}
+td { padding: 10px; border-bottom: 1px solid var(--border); }
+tbody tr:hover { background: #0e1730; }
+
+/* Mobile */
+@media (max-width: 720px) {
+  form { grid-template-columns: repeat(2, 1fr); }
+  #country, #code, #useLoc, #lat, #lon, #hours, #fetchBtn, #downloadCsv {
+    grid-column: span 1;
+    justify-self: stretch;
+  }
+}
